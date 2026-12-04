@@ -124,7 +124,12 @@
   function mergeList(a, b) {
     var by = {}, out = [];
     (a || []).forEach(function (x) { if (x && x.id) by[x.id] = x; });
-    (b || []).forEach(function (x) { if (!x || !x.id) return; var c = by[x.id]; if (!c || sk(x) > sk(c)) by[x.id] = x;   // 时间相同时保留本地，避免勾选被远端旧值冲掉 });
+    (b || []).forEach(function (x) {
+      if (!x || !x.id) return;
+      var c = by[x.id];
+      // 时间相同时保留本地，避免勾选被远端旧值冲掉
+      if (!c || sk(x) > sk(c)) by[x.id] = x;
+    });
     Object.keys(by).forEach(function (k) { out.push(by[k]); });
     out.sort(function (p, q) { return String(p.id).localeCompare(String(q.id)); });
     return out;
