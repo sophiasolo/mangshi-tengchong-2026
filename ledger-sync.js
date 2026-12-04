@@ -264,7 +264,7 @@
     }, 1200);
   }
 
-  function doSync(manual) {
+  function doSync(manual, force) {
     if (!enabled()) { if (manual) setStatus("先粘 token", "warn"); return; }
     var loc = readLocal();
     if (!loc) { if (manual) msg("还没打开过账本"); return; }
@@ -281,7 +281,7 @@
         var after = sig(merged);
         var changed = after !== before;                       // 本地需要更新
         var needPush = !rem.exists || after !== sig(rem.snapshot);
-        if (changed) { writeLocal(loc.key, merged); }          // 先把远端的东西落本地
+        if (changed || force) { writeLocal(loc.key, merged); changed = true; }   // 先把远端的东西落本地
         if (!needPush) { writeBase(merged); return changed; }
         return remoteWrite(merged, rem.sha).then(function (res) {
           if (res && res.status === 409) return remoteWrite(merged, null);   // 极端并发
@@ -326,6 +326,13 @@
 
   window.TravelLedgerSync = {
     sync: function () { doSync(true); },
+    pull: function () { doSync(true, true); },
+    debug: function () {
+      var loc = readLocal();
+      return { hasSnap: !!loc, key: loc && loc.key, base: Object.keys(readBase()),
+               todos: loc && loc.snap ? (loc.snap.todos || []).map(function (t) { return t.id + (t.completed ? "✓" : "·"); }) : null,
+               last: st.last, err: st.err, enabled: enabled() };
+    },
     status: function () { return { enabled: enabled(), last: st.last, err: st.err, pushing: st.pushing }; },
     cfg: cfg
   };
