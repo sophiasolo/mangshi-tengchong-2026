@@ -121,14 +121,17 @@
 
   /* ---------- 合并 ---------- */
   function sk(x) { return String((x && (x.updatedAt || x.createdAt)) || ""); }
-  function mergeList(a, b) {
+  function mergeList(a, b, collection) {
     var by = {}, out = [];
     (a || []).forEach(function (x) { if (x && x.id) by[x.id] = x; });
     (b || []).forEach(function (x) {
       if (!x || !x.id) return;
       var c = by[x.id];
-      // 时间相同时保留本地，避免勾选被远端旧值冲掉
-      if (!c || sk(x) > sk(c)) by[x.id] = x;
+      if (!c) { by[x.id] = x; return; }
+      if (sk(x) > sk(c)) { by[x.id] = x; return; }
+      if (sk(c) > sk(x)) { return; }                     // 本地更新，保留本地
+      // 时间相同（或都没有时间戳）：清单类「勾上」优先，其余保本地
+      if (collection === "todos" && x.completed && !c.completed) by[x.id] = x;
     });
     Object.keys(by).forEach(function (k) { out.push(by[k]); });
     out.sort(function (p, q) { return String(p.id).localeCompare(String(q.id)); });
@@ -138,7 +141,7 @@
     if (!b) return a;
     var out = Object.assign({}, a || {}, b || {});
     out.version = b.version || (a && a.version) || 1;
-    COLLECTIONS.forEach(function (k) { out[k] = mergeList(a && a[k], b && b[k]); });
+    COLLECTIONS.forEach(function (k) { out[k] = mergeList(a && a[k], b && b[k], k); });
     out.settings = (b.settings && Object.keys(b.settings).length) ? b.settings : ((a && a.settings) || null);
     return out;
   }
@@ -160,8 +163,9 @@
   function stampLocal(snap) {
     var base = readBase(), now = new Date().toISOString(), changed = false;
     COLLECTIONS.forEach(function (c) {
+      if (!base[c]) return;              // 还没有基线：这次以远端为准，不打戳
       (snap[c] || []).forEach(function (x) {
-        var b = base[c] && base[c][x.id];
+        var b = base[c][x.id];
         if (!b || b !== itemSig(x)) {
           if (!x.updatedAt || String(x.updatedAt) < now) { x.updatedAt = now; changed = true; }
         }
