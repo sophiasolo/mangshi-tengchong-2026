@@ -22,7 +22,8 @@
   var BASE_KEY = "ms-ledger-base";
   var SNAP_PREFIX = "travel-plan:runtime:v1:";
   var DEFAULT_CFG = { owner: "sophiasolo", repo: "mangshi-tengchong-2026", path: "ledger.json", branch: "ledger", base: "main" };
-  var COLLECTIONS = ["bills", "travelers", "todos", "tickets"];
+  var COLLECTIONS = ["bills", "travelers", "todos", "tickets"];  // 本地快照可能含有的集合
+  var SYNC = ["bills", "travelers"];                             // 只同步账本（待办/门票各自留本地）
 
   /* ---------- 配置 ---------- */
   function cfg() {
@@ -138,17 +139,17 @@
     return out;
   }
   function mergeSnap(a, b) {
-    if (!b) return a;
-    var out = Object.assign({}, a || {}, b || {});
-    out.version = b.version || (a && a.version) || 1;
-    COLLECTIONS.forEach(function (k) { out[k] = mergeList(a && a[k], b && b[k], k); });
-    out.settings = (b.settings && Object.keys(b.settings).length) ? b.settings : ((a && a.settings) || null);
+    var out = {};
+    out.version = (b && b.version) || (a && a.version) || 1;
+    SYNC.forEach(function (k) { out[k] = mergeList(a && a[k], b && b[k], k); });
+    out.settings = (b && b.settings && Object.keys(b.settings).length) ? b.settings : ((a && a.settings) || null);
+    out.updatedAt = new Date().toISOString();
     return out;
   }
-  function sig(s) {
-    if (!s) return "";
-    return COLLECTIONS.map(function (k) { return (s[k] || []).map(function (x) { return x.id + "@" + sk(x); }).sort().join(","); }).join("|") +
-      "|" + JSON.stringify(s.settings || null);
+  function sig(x) {
+    if (!x) return "";
+    return SYNC.map(function (k) { return (x[k] || []).map(function (i) { return i.id + "@" + sk(i); }).sort().join(","); }).join("|") +
+      "|" + JSON.stringify(x.settings || null);
   }
 
   /* ---------- 本地改动的基线（用于给勾选/编辑打时间戳） ---------- */
@@ -161,13 +162,13 @@
   function readBase() { try { return JSON.parse(localStorage.getItem(BASE_KEY) || "{}"); } catch (e) { return {}; } }
   function writeBase(snap) {
     var m = {};
-    COLLECTIONS.forEach(function (c) { m[c] = {}; (snap[c] || []).forEach(function (x) { m[c][x.id] = itemSig(x); }); });
+    SYNC.forEach(function (c) { m[c] = {}; (snap[c] || []).forEach(function (x) { m[c][x.id] = itemSig(x); }); });
     localStorage.setItem(BASE_KEY, JSON.stringify(m));
   }
   // 跟上次同步的基线比，变过的条目打上当前时间，这样合并时本地改动不会被远端旧值覆盖
   function stampLocal(snap) {
     var base = readBase(), now = new Date().toISOString(), changed = false;
-    COLLECTIONS.forEach(function (c) {
+    SYNC.forEach(function (c) {
       if (!base[c]) return;              // 还没有基线：这次以远端为准，不打戳
       (snap[c] || []).forEach(function (x) {
         var b = base[c][x.id];
@@ -208,7 +209,7 @@
     panel.className = "ls-panel";
     panel.innerHTML =
       '<div class="ls-head"><strong>☁️ 云同步</strong><span class="ls-status is-off" data-sync-status>未连接</span></div>' +
-      '<p class="ls-hint">三个人看同一本账：各自粘一次 GitHub token（只存本机）。账本加密后存在仓库 <code>ledger</code> 分支，公开页面也看不到内容。</p>' +
+      '<p class="ls-hint">三个人看同一本账：各自粘一次 GitHub token（只存本机）。<b>只同步记账</b>（旅行前准备的勾选各自留本机）。账本加密后存在仓库 <code>ledger</code> 分支，公开页面也看不到内容。</p>' +
       '<div class="ls-row"><input type="password" data-sync-token placeholder="ghp_… 或 github_pat_…" autocomplete="off">' +
       '<button type="button" data-sync-on>连接</button><button type="button" data-sync-now>立即同步</button>' +
       '<button type="button" class="ls-ghost" data-sync-off hidden>断开</button></div>' +
@@ -281,7 +282,10 @@
         var after = sig(merged);
         var changed = after !== before;                       // 本地需要更新
         var needPush = !rem.exists || after !== sig(rem.snapshot);
-        if (changed || force) { writeLocal(loc.key, merged); changed = true; }   // 先把远端的东西落本地
+        if (changed || force) {   // 只把账本部分写回本地，本机待办/门票不动
+          var mergedLocal = Object.assign({}, loc.snap, { bills: merged.bills, travelers: merged.travelers, settings: merged.settings });
+          writeLocal(loc.key, mergedLocal); changed = true;
+        }
         if (!needPush) { writeBase(merged); return changed; }
         return remoteWrite(merged, rem.sha).then(function (res) {
           if (res && res.status === 409) return remoteWrite(merged, null);   // 极端并发
