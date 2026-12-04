@@ -443,3 +443,6 @@ body[data-active-view="ledger"] .topbar { background: rgba(250, 251, 249, .93); 
 .ls-row button:disabled{opacity:.5;cursor:not-allowed}
 .ls-row button.ls-ghost{color:#a4302a;border-color:#f0c9c5}
 .ls-note{margin:8px 0 0;font-size:12.5px;color:#5b6b7b;min-height:1em}
+
+/* hidden 属性必须压过 .ls-row 的 flex 显示 */
+.ls-panel [hidden]{display:none !important}
