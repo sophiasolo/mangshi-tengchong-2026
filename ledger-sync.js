@@ -279,13 +279,14 @@
       .then(function (rem) {
         var merged = mergeSnap(loc.snap, rem.snapshot);
         var after = sig(merged);
-        var changed = after !== before;
-        if (rem.exists && after === sig(rem.snapshot)) { writeBase(merged); return changed; }
+        var changed = after !== before;                       // 本地需要更新
+        var needPush = !rem.exists || after !== sig(rem.snapshot);
+        if (changed) { writeLocal(loc.key, merged); }          // 先把远端的东西落本地
+        if (!needPush) { writeBase(merged); return changed; }
         return remoteWrite(merged, rem.sha).then(function (res) {
           if (res && res.status === 409) return remoteWrite(merged, null);   // 极端并发
           if (!res || (res.status !== 200 && res.status !== 201)) throw new Error("写入 HTTP " + (res && res.status));
           writeBase(merged);
-          if (changed) { writeLocal(loc.key, merged); }
           return changed;
         });
       })
