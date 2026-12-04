@@ -422,3 +422,24 @@ body[data-active-view="ledger"] .topbar { background: rgba(250, 251, 249, .93); 
   .ledger-member-edit-row-static .ledger-member-edit-actions { gap: 0; }
   .ledger-member-edit-actions .ledger-text-button, .ledger-member-edit-actions .ledger-icon-button { padding-inline: 4px; }
 }
+
+
+/* ---------- ledger-sync.js 云同步面板 ---------- */
+.ls-panel{margin:0 0 18px;padding:14px 16px;border:1px solid #dfe6ee;border-radius:14px;background:#f7fafc}
+.ls-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.ls-head strong{font-size:15px}
+.ls-status{font-size:12.5px;padding:2px 9px;border-radius:999px;background:#eef2f6;color:#5b6b7b}
+.ls-status.is-ok{background:#e6f4ea;color:#2f6b46}
+.ls-status.is-off{background:#eef2f6;color:#5b6b7b}
+.ls-status.is-warn{background:#fff4e5;color:#9a6218}
+.ls-status.is-err{background:#fdecea;color:#a4302a}
+.ls-status.is-busy{background:#e8f0fe;color:#2b5aa8}
+.ls-hint{margin:8px 0 10px;font-size:12.5px;color:#6b7a8c;line-height:1.6}
+.ls-hint code{background:#eef2f6;padding:1px 5px;border-radius:5px;font-size:12px}
+.ls-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.ls-row input{flex:1 1 220px;min-width:180px;padding:9px 11px;border:1px solid #cfd8e3;border-radius:10px;font:inherit;font-size:13.5px}
+.ls-row button{padding:9px 14px;border-radius:10px;border:1px solid #cfd8e3;background:#fff;font:inherit;font-size:13.5px;cursor:pointer}
+.ls-row button[data-sync-on]{background:#1f7a4d;border-color:#1f7a4d;color:#fff}
+.ls-row button:disabled{opacity:.5;cursor:not-allowed}
+.ls-row button.ls-ghost{color:#a4302a;border-color:#f0c9c5}
+.ls-note{margin:8px 0 0;font-size:12.5px;color:#5b6b7b;min-height:1em}
