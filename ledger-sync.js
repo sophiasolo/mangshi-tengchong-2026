@@ -152,7 +152,12 @@
   }
 
   /* ---------- 本地改动的基线（用于给勾选/编辑打时间戳） ---------- */
-  function itemSig(x) { return JSON.stringify(x); }
+  function stableJSON(v) {
+    if (v === null || typeof v !== "object") return JSON.stringify(v);
+    if (Array.isArray(v)) return "[" + v.map(stableJSON).join(",") + "]";
+    return "{" + Object.keys(v).sort().map(function (k) { return JSON.stringify(k) + ":" + stableJSON(v[k]); }).join(",") + "}";
+  }
+  function itemSig(x) { return stableJSON(x); }
   function readBase() { try { return JSON.parse(localStorage.getItem(BASE_KEY) || "{}"); } catch (e) { return {}; } }
   function writeBase(snap) {
     var m = {};
@@ -245,6 +250,7 @@
       st.pushing = true;
       remoteRead().then(function (rem) {
         var merged = mergeSnap(loc.snap, rem.snapshot);
+        if (rem.exists && sig(merged) === sig(rem.snapshot)) return true;   // 没变化，不写
         return remoteWrite(merged, rem.sha).then(function (res) {
           if (res && (res.status === 200 || res.status === 201)) return true;
           if (res && res.status === 409) {          // 别人刚写过 → 重读再写
@@ -274,6 +280,7 @@
         var merged = mergeSnap(loc.snap, rem.snapshot);
         var after = sig(merged);
         var changed = after !== before;
+        if (rem.exists && after === sig(rem.snapshot)) { writeBase(merged); return changed; }
         return remoteWrite(merged, rem.sha).then(function (res) {
           if (res && res.status === 409) return remoteWrite(merged, null);   // 极端并发
           if (!res || (res.status !== 200 && res.status !== 201)) throw new Error("写入 HTTP " + (res && res.status));
