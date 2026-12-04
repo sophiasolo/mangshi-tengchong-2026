@@ -19,6 +19,7 @@
   var CFG_KEY = "ms-ledger-gh-cfg";
   var LAST_KEY = "ms-ledger-last-sync";
   var RELOAD_FLAG = "ms-ledger-synced-once";
+  var BASE_KEY = "ms-ledger-base";
   var SNAP_PREFIX = "travel-plan:runtime:v1:";
   var DEFAULT_CFG = { owner: "sophiasolo", repo: "mangshi-tengchong-2026", path: "ledger.json", branch: "ledger", base: "main" };
   var COLLECTIONS = ["bills", "travelers", "todos", "tickets"];
@@ -123,7 +124,7 @@
   function mergeList(a, b) {
     var by = {}, out = [];
     (a || []).forEach(function (x) { if (x && x.id) by[x.id] = x; });
-    (b || []).forEach(function (x) { if (!x || !x.id) return; var c = by[x.id]; if (!c || sk(x) >= sk(c)) by[x.id] = x; });
+    (b || []).forEach(function (x) { if (!x || !x.id) return; var c = by[x.id]; if (!c || sk(x) > sk(c)) by[x.id] = x;   // 时间相同时保留本地，避免勾选被远端旧值冲掉 });
     Object.keys(by).forEach(function (k) { out.push(by[k]); });
     out.sort(function (p, q) { return String(p.id).localeCompare(String(q.id)); });
     return out;
@@ -140,6 +141,28 @@
     if (!s) return "";
     return COLLECTIONS.map(function (k) { return (s[k] || []).map(function (x) { return x.id + "@" + sk(x); }).sort().join(","); }).join("|") +
       "|" + JSON.stringify(s.settings || null);
+  }
+
+  /* ---------- 本地改动的基线（用于给勾选/编辑打时间戳） ---------- */
+  function itemSig(x) { return JSON.stringify(x); }
+  function readBase() { try { return JSON.parse(localStorage.getItem(BASE_KEY) || "{}"); } catch (e) { return {}; } }
+  function writeBase(snap) {
+    var m = {};
+    COLLECTIONS.forEach(function (c) { m[c] = {}; (snap[c] || []).forEach(function (x) { m[c][x.id] = itemSig(x); }); });
+    localStorage.setItem(BASE_KEY, JSON.stringify(m));
+  }
+  // 跟上次同步的基线比，变过的条目打上当前时间，这样合并时本地改动不会被远端旧值覆盖
+  function stampLocal(snap) {
+    var base = readBase(), now = new Date().toISOString(), changed = false;
+    COLLECTIONS.forEach(function (c) {
+      (snap[c] || []).forEach(function (x) {
+        var b = base[c] && base[c][x.id];
+        if (!b || b !== itemSig(x)) {
+          if (!x.updatedAt || String(x.updatedAt) < now) { x.updatedAt = now; changed = true; }
+        }
+      });
+    });
+    return changed;
   }
 
   /* ---------- 状态 / UI ---------- */
@@ -209,6 +232,7 @@
     pushTimer = setTimeout(function () {
       var loc = readLocal();
       if (!loc || !loc.snap) return;
+      if (stampLocal(loc.snap)) rawSet.call(localStorage, loc.key, JSON.stringify(loc.snap));
       st.pushing = true;
       remoteRead().then(function (rem) {
         var merged = mergeSnap(loc.snap, rem.snapshot);
@@ -220,7 +244,7 @@
           }
           throw new Error("写入 HTTP " + (res && res.status));
         });
-      }).then(function (ok) { if (ok) { stamp(); } st.pushing = false; paint(); })
+      }).then(function (ok) { if (ok) { stamp(); writeBase(loc.snap); } st.pushing = false; paint(); })
         .catch(function (e) { st.pushing = false; st.err = e.message || String(e); paint(); });
     }, 1200);
   }
@@ -233,6 +257,7 @@
     if (!loc.snap) {                       // 本地还没有快照：先建一份空的
       loc.snap = { version: 1, settings: null, bills: [], travelers: [], todos: [], tickets: [], updatedAt: new Date().toISOString() };
     }
+    if (stampLocal(loc.snap)) rawSet.call(localStorage, loc.key, JSON.stringify(loc.snap));
     var before = sig(loc.snap);
     ensureBranch()
       .then(function () { return remoteRead(); })
@@ -243,6 +268,7 @@
         return remoteWrite(merged, rem.sha).then(function (res) {
           if (res && res.status === 409) return remoteWrite(merged, null);   // 极端并发
           if (!res || (res.status !== 200 && res.status !== 201)) throw new Error("写入 HTTP " + (res && res.status));
+          writeBase(merged);
           if (changed) { writeLocal(loc.key, merged); }
           return changed;
         });
